@@ -52,6 +52,11 @@ jobs:
             julia-version: '1.2'
           - os: macos-latest # Apple Silicon
             julia-version: '1.6'
+          # 32-bit Windows not supported anymore:
+          # <https://discourse.julialang.org/t/phasing-out-julia-support-for-32-bit-windows/137912>.
+          - os: windows-latest
+            julia-version: 'pre'
+            julia-wordsize: 32
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

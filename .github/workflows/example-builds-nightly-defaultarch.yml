@@ -23,7 +23,7 @@ jobs:
           - ubuntu-latest
           - windows-latest
           - macos-15-intel # Intel
-          - macos-14 # Apple Silicon
+          - macos-15 # Apple Silicon
           - macos-latest # Apple Silicon
 
     steps:
