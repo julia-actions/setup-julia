@@ -70,7 +70,7 @@ jobs:
       - name: "Install dependencies"
         if: ${{ ! startsWith(github.ref, 'refs/heads/releases') }}
         run: |
-          npm install
+          npm ci
           npm run build
           npm run pack
 
@@ -112,12 +112,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: '.tool-versions'
-
-      - name: "Install dependencies"
-        run: |
-          npm install
-          npm run build
-          npm run pack
 
       - name: Install Node dependencies
         run: npm ci

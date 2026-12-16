@@ -13,6 +13,9 @@ on:
   schedule:
     - cron: '37 17 * * *'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ${{ matrix.os }}
@@ -40,6 +43,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: ${{ ! startsWith(github.ref, 'refs/heads/releases') }}
@@ -49,7 +54,7 @@ jobs:
       - name: "Install dependencies"
         if: ${{ ! startsWith(github.ref, 'refs/heads/releases') }}
         run: |
-          npm install
+          npm ci
           npm run build
           npm run pack
 
