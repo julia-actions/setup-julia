@@ -13,6 +13,7 @@ import * as toml from 'toml'
 
 const LTS_VERSION = '1.10'
 const MAJOR_VERSION = '1' // Could be deduced from versions.json
+const NIGHTLY_REGEX = /^(?:(\d+\.\d+)-)?nightly$/
 
 // Translations between actions input and Julia arch names
 const osMap = {
@@ -171,7 +172,7 @@ export function getJuliaVersion(availableReleases: string[], versionInput: strin
     // Note: `juliaCompatRange` is ignored unless `versionInput` is `min`
     let version: string | null
 
-    if (semver.valid(versionInput) == versionInput || versionInput.endsWith('nightly')) {
+    if (semver.valid(versionInput) == versionInput || NIGHTLY_REGEX.test(versionInput)) {
         // versionInput is a valid version or a nightly version, use it directly
         version = versionInput
     } else if (versionInput == "min" || versionInput == "min-minor" || versionInput == "min-patch") {
@@ -353,9 +354,9 @@ export function getDownloadURL(fileInfo, version: string, arch: string): string 
     const baseURL = `https://julialangnightlies-s3.julialang.org/bin/${osMap[osPlat]}/${arch}`
 
     // release branch nightlies, e.g. 1.6-nightlies should return .../bin/linux/x64/1.6/julia-latest-linux64.tar.gz
-    const majorMinorMatches = /^(\d*.\d*)-nightly/.exec(version)
-    if (majorMinorMatches) {
-        return `${baseURL}/${majorMinorMatches[1]}/${getNightlyFileName(arch)}`
+    const majorMinor = NIGHTLY_REGEX.exec(version)?.[1]
+    if (majorMinor) {
+        return `${baseURL}/${majorMinor}/${getNightlyFileName(arch)}`
     }
 
     // nightlies
@@ -416,7 +417,7 @@ export async function installJulia(dest: string, versionInfo, version: string, a
                 // This is the more common path. Using .tar.gz is much faster
                 // don't use the Git bash provided tar. Issue #205
                 // https://github.com/julia-actions/setup-julia/issues/205
-                await exec.exec('powershell', ['-Command', `& "$env:WINDIR/System32/tar" xf ${juliaDownloadPath} --strip-components=1 -C ${dest}`])
+                await exec.exec(`${process.env.WINDIR}\\System32\\tar.exe`, ['xf', juliaDownloadPath, '--strip-components=1', '-C', dest])
             }
             return dest
         case 'darwin':
