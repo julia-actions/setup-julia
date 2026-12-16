@@ -183,6 +183,13 @@ describe('version matching tests', () => {
         it('Doesn\'t change the version when given `nightly`', () => {
             expect(installer.getJuliaVersion([], 'nightly')).toEqual('nightly')
             expect(installer.getJuliaVersion(testVersions, 'nightly')).toEqual('nightly')
+            expect(installer.getJuliaVersion(testVersions, '1.13-nightly')).toEqual('1.13-nightly')
+        })
+
+        it('Rejects malformed nightly versions', () => {
+            for (const version of ['1.13-nightly;echo;nightly', '1.13-nightly/../../nightly', '1/13-nightly', 'foo-nightly']) {
+                expect(() => installer.getJuliaVersion(testVersions, version)).toThrow('Could not find a Julia version')
+            }
         })
 
         it('LTS', () => {
