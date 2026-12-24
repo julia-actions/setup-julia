@@ -7,7 +7,7 @@ import * as https from 'https'
 import * as os from 'os'
 import * as path from 'path'
 
-import * as installer from './installer'
+import * as installer from './installer.js'
 
 // Note: before we index into this dict, we always first do `.toLowerCase()` on
 // the key.
