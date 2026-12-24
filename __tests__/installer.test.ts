@@ -6,7 +6,7 @@ import * as path from 'path'
 import * as io from '@actions/io'
 import * as semver from 'semver'
 
-import nock = require('nock')
+import nock from 'nock'
 
 const testVersions = [
     '0.1.2',
@@ -30,14 +30,16 @@ const testVersions = [
     '1.11.0', '1.11.0-alpha1', '1.11.0-alpha2', '1.11.0-beta1', '1.11.0-beta2', '1.11.0-rc1', '1.11.0-rc2', '1.11.0-rc3', '1.11.0-rc4',
 ]
 
-const toolDir = path.join(__dirname, 'runner', 'tools')
-const tempDir = path.join(__dirname, 'runner', 'temp')
-const fixtureDir = path.join(__dirname, 'fixtures')
+const toolDir = path.join(import.meta.dirname, 'runner', 'tools')
+const tempDir = path.join(import.meta.dirname, 'runner', 'temp')
+const fixtureDir = path.join(import.meta.dirname, 'fixtures')
 
 process.env['RUNNER_TOOL_CACHE'] = toolDir
 process.env['RUNNER_TEMP'] = tempDir
 
-import * as installer from '../src/installer'
+// Static imports are evaluated before the code above, so load the module under
+// test only after the environment variables have been set.
+const installer = await import('../src/installer.js')
 import exp from 'constants'
 
 describe("getProjectFilePath tests", () => {
