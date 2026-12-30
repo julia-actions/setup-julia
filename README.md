@@ -21,6 +21,7 @@ This action sets up a Julia environment for use in actions by downloading a spec
       - [64-bit Julia only](#64-bit-julia-only)
       - [32-bit Julia](#32-bit-julia)
     - [versioninfo](#versioninfo)
+    - [Download mirror](#download-mirror)
   - [Versioning](#versioning)
   - [Using Dependabot version updates to keep your GitHub Actions up to date](#using-dependabot-version-updates-to-keep-your-github-actions-up-to-date)
   - [Debug logs](#debug-logs)
@@ -269,6 +270,16 @@ Starting Julia and printing the full versioninfo takes a significant amount of t
 However, `julia --version` does not provide sufficient information to know which commit a nightly binary was built from, therefore it is useful to show the full versioninfo on nightly builds regardless.
 
 You can override this behaviour by changing the input to `never` if you never want to run `InteractiveUtils.versioninfo()` or to `true` if you always want to run `InteractiveUtils.versioninfo()`, even on stable Julia builds.
+
+### Download mirror
+
+If you operate self-hosted runners, you can set the `SETUP_JULIA_MIRROR` environment variable on them to download Julia releases from a mirror or a caching proxy in your own network. Workflows do not need to change.
+
+The mirror needs the same paths as `https://julialang-s3.julialang.org`. For example, with `SETUP_JULIA_MIRROR=https://julia-mirror.example.com`, Julia 1.12.0 for 64-bit Linux is downloaded from `https://julia-mirror.example.com/bin/linux/x64/1.12/julia-1.12.0-linux-x86_64.tar.gz`.
+
+- The list of versions and their checksums always comes from the official server. A file from the mirror is only used if its checksum matches.
+- If the mirror does not have the file, cannot be reached or serves a different file, the official server is used.
+- Nightlies are always downloaded from the official server, because they have no checksums.
 
 ## Versioning
 
