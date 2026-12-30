@@ -57,6 +57,7 @@ exports.readJuliaCompatRange = readJuliaCompatRange;
 exports.getJuliaVersion = getJuliaVersion;
 exports.getFileInfo = getFileInfo;
 exports.getDownloadURL = getDownloadURL;
+exports.getMirrorURL = getMirrorURL;
 exports.installJulia = installJulia;
 exports.showVersionInfo = showVersionInfo;
 const core = __importStar(__nccwpck_require__(7484));
@@ -82,6 +83,7 @@ const archMap = {
     'x64': 'x86_64',
     'aarch64': 'aarch64'
 };
+const OFFICIAL_SERVER = 'https://julialang-s3.julialang.org/';
 // Store information about the environment
 const osPlat = os.platform(); // possible values: win32 (Windows), linux (Linux), darwin (macOS)
 core.debug(`platform: ${osPlat}`);
@@ -400,27 +402,66 @@ function getDownloadURL(fileInfo, version, arch) {
         return `${baseURL}/${getNightlyFileName(arch)}`;
     }
     // Verify that fileInfo.url points at the official Julia download servers
-    if (!fileInfo.url.startsWith('https://julialang-s3.julialang.org/')) {
+    if (!fileInfo.url.startsWith(OFFICIAL_SERVER)) {
         throw new Error(`versions.json points at a download location outside of Julia's download server: ${fileInfo.url}. Aborting for security reasons.`);
     }
     return fileInfo.url;
+}
+/**
+ * @returns The location of a release on the mirror in SETUP_JULIA_MIRROR, or null if there is no usable mirror.
+ */
+function getMirrorURL(downloadURL, version) {
+    const mirror = process.env.SETUP_JULIA_MIRROR;
+    // Nightlies have no checksum in versions.json, so a mirrored one could not be verified
+    if (!mirror || version.endsWith('nightly')) {
+        return null;
+    }
+    if (!/^https?:\/\//.test(mirror)) {
+        core.warning(`[setup-julia] Ignoring SETUP_JULIA_MIRROR because it is not an http(s) URL: ${mirror}`);
+        return null;
+    }
+    return `${mirror.replace(/\/+$/, '')}/${downloadURL.slice(OFFICIAL_SERVER.length)}`;
+}
+/**
+ * @returns The path to the file downloaded from the mirror, or null if it could not be downloaded or is not the official file.
+ */
+function downloadFromMirror(mirrorURL, sha256) {
+    return __awaiter(this, void 0, void 0, function* () {
+        try {
+            core.debug(`downloading Julia from ${mirrorURL}`);
+            const file = yield tc.downloadTool(mirrorURL);
+            const checkSum = yield calculateChecksum(file);
+            if (checkSum == sha256) {
+                return file;
+            }
+            core.warning(`[setup-julia] ${mirrorURL} does not match the checksum from versions.json, using the official server instead. Expected: ${sha256} Got: ${checkSum}`);
+        }
+        catch (err) {
+            core.warning(`[setup-julia] Download of ${mirrorURL} failed, using the official server instead. ${err}`);
+        }
+        return null;
+    });
 }
 function installJulia(dest, versionInfo, version, arch) {
     return __awaiter(this, void 0, void 0, function* () {
         // Download Julia
         const fileInfo = getFileInfo(versionInfo, version, arch);
         const downloadURL = getDownloadURL(fileInfo, version, arch);
-        core.debug(`downloading Julia from ${downloadURL}`);
+        const mirrorURL = getMirrorURL(downloadURL, version);
+        const mirroredPath = mirrorURL && (yield downloadFromMirror(mirrorURL, fileInfo.sha256));
+        if (!mirroredPath) {
+            core.debug(`downloading Julia from ${downloadURL}`);
+        }
         // Occasionally the connection is reset for unknown reasons
         // In those cases, retry the download
-        const juliaDownloadPath = yield retry((bail) => __awaiter(this, void 0, void 0, function* () {
+        const juliaDownloadPath = mirroredPath || (yield retry((bail) => __awaiter(this, void 0, void 0, function* () {
             return yield tc.downloadTool(downloadURL);
         }), {
             retries: 5,
             onRetry: (err) => {
                 core.info(`Download of ${downloadURL} failed, trying again. Error: ${err}`);
             }
-        });
+        }));
         // Verify checksum
         if (!version.endsWith('nightly')) {
             const checkSum = yield calculateChecksum(juliaDownloadPath);
