@@ -71,6 +71,7 @@ const semver = __importStar(__nccwpck_require__(2088));
 const toml = __importStar(__nccwpck_require__(2132));
 const LTS_VERSION = '1.10';
 const MAJOR_VERSION = '1'; // Could be deduced from versions.json
+const NIGHTLY_REGEX = /^(?:(\d+\.\d+)-)?nightly$/;
 // Translations between actions input and Julia arch names
 const osMap = {
     'win32': 'winnt',
@@ -211,7 +212,7 @@ function readJuliaCompatRange(projectFileContent) {
 function getJuliaVersion(availableReleases, versionInput, includePrerelease = false, juliaCompatRange = "") {
     // Note: `juliaCompatRange` is ignored unless `versionInput` is `min`
     let version;
-    if (semver.valid(versionInput) == versionInput || versionInput.endsWith('nightly')) {
+    if (semver.valid(versionInput) == versionInput || NIGHTLY_REGEX.test(versionInput)) {
         // versionInput is a valid version or a nightly version, use it directly
         version = versionInput;
     }
@@ -389,11 +390,12 @@ function getFileInfo(versionInfo, version, arch) {
     throw err;
 }
 function getDownloadURL(fileInfo, version, arch) {
+    var _a;
     const baseURL = `https://julialangnightlies-s3.julialang.org/bin/${osMap[osPlat]}/${arch}`;
     // release branch nightlies, e.g. 1.6-nightlies should return .../bin/linux/x64/1.6/julia-latest-linux64.tar.gz
-    const majorMinorMatches = /^(\d*.\d*)-nightly/.exec(version);
-    if (majorMinorMatches) {
-        return `${baseURL}/${majorMinorMatches[1]}/${getNightlyFileName(arch)}`;
+    const majorMinor = (_a = NIGHTLY_REGEX.exec(version)) === null || _a === void 0 ? void 0 : _a[1];
+    if (majorMinor) {
+        return `${baseURL}/${majorMinor}/${getNightlyFileName(arch)}`;
     }
     // nightlies
     if (version == 'nightly') {
@@ -452,7 +454,7 @@ function installJulia(dest, versionInfo, version, arch) {
                     // This is the more common path. Using .tar.gz is much faster
                     // don't use the Git bash provided tar. Issue #205
                     // https://github.com/julia-actions/setup-julia/issues/205
-                    yield exec.exec('powershell', ['-Command', `& "$env:WINDIR/System32/tar" xf ${juliaDownloadPath} --strip-components=1 -C ${dest}`]);
+                    yield exec.exec(`${process.env.WINDIR}\\System32\\tar.exe`, ['xf', juliaDownloadPath, '--strip-components=1', '-C', dest]);
                 }
                 return dest;
             case 'darwin':
