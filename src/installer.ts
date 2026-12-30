@@ -6,10 +6,13 @@ import * as crypto from 'crypto'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
+import { setTimeout } from 'timers/promises'
 import retry = require('async-retry')
 
 import * as semver from 'semver'
 import * as toml from 'toml'
+
+import { isSignedRelease, verifySignature } from './signature'
 
 const LTS_VERSION = '1.10'
 const MAJOR_VERSION = '1' // Could be deduced from versions.json
@@ -50,19 +53,48 @@ async function calculateChecksum(file: string): Promise<string> {
 }
 
 /**
- * @returns The content of the downloaded versions.json file as object.
+ * @returns The path to the downloaded file.
  */
-export async function getJuliaVersionInfo(): Promise<object> {
+async function download(url: string): Promise<string> {
     // Occasionally the connection is reset for unknown reasons
     // In those cases, retry the download
-    const versionsFile = await retry(async (bail: Function) => {
-        return await tc.downloadTool('https://julialang-s3.julialang.org/bin/versions.json')
+    return await retry(async (bail: Function) => {
+        return await tc.downloadTool(url)
     }, {
         retries: 5,
         onRetry: (err: Error) => {
-            core.info(`Download of versions.json failed, trying again. Error: ${err}`)
+            core.info(`Download of ${url} failed, trying again. Error: ${err}`)
         }
     })
+}
+
+/**
+ * @returns The path to the downloaded nightly, after checking its signature.
+ */
+async function downloadNightly(url: string): Promise<string> {
+    const attempts = 4
+    for (let attempt = 1; ; attempt++) {
+        const file = await download(url)
+        const signatureFile = await download(`${url}.asc`)
+        try {
+            await verifySignature(file, fs.readFileSync(signatureFile).toString())
+            return file
+        } catch (err) {
+            if (attempt == attempts) {
+                throw new Error(`Could not verify the signature of ${url}: ${(err as Error).message}`)
+            }
+            // While a new nightly is being published, the binary and the signature can be from different builds
+            core.info(`Could not verify the signature of ${url}, downloading it again in one minute. ${err}`)
+            await setTimeout(60000)
+        }
+    }
+}
+
+/**
+ * @returns The content of the downloaded versions.json file as object.
+ */
+export async function getJuliaVersionInfo(): Promise<object> {
+    const versionsFile = await download('https://julialang-s3.julialang.org/bin/versions.json')
 
     return JSON.parse(fs.readFileSync(versionsFile).toString())
 }
@@ -376,26 +408,25 @@ export async function installJulia(dest: string, versionInfo, version: string, a
     const downloadURL = getDownloadURL(fileInfo, version, arch)
     core.debug(`downloading Julia from ${downloadURL}`)
 
-    // Occasionally the connection is reset for unknown reasons
-    // In those cases, retry the download
-    const juliaDownloadPath = await retry(async (bail: Function) => {
-        return await tc.downloadTool(downloadURL)
-    }, {
-        retries: 5,
-        onRetry: (err: Error) => {
-            core.info(`Download of ${downloadURL} failed, trying again. Error: ${err}`)
-        }
-    })
+    const isNightly = version.endsWith('nightly')
+    const juliaDownloadPath = isNightly ? await downloadNightly(downloadURL) : await download(downloadURL)
 
-    // Verify checksum
-    if (!version.endsWith('nightly')) {
+    // Verify checksum and signature
+    if (!isNightly) {
         const checkSum = await calculateChecksum(juliaDownloadPath)
         if (fileInfo.sha256 != checkSum) {
             throw new Error(`Checksum of downloaded file does not match the expected checksum from versions.json.\nExpected: ${fileInfo.sha256}\nGot: ${checkSum}`)
         }
         core.debug(`Checksum of downloaded file matches expected checksum: ${checkSum}`)
-    } else {
-        core.debug('Skipping checksum check for nightly binaries.')
+
+        if (isSignedRelease(version)) {
+            if (!fileInfo.asc) {
+                throw new Error(`versions.json has no signature for ${downloadURL}. Aborting for security reasons.`)
+            }
+            await verifySignature(juliaDownloadPath, fileInfo.asc)
+        } else {
+            core.debug(`Julia ${version} is not signed with the current release key, so only its checksum was verified.`)
+        }
     }
 
     // Install it
