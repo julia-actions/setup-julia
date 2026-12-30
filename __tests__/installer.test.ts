@@ -1,6 +1,8 @@
 // The testing setup has been derived from the actions/setup-go@bc6edb5 action.
 // Check README.md for licence information.
 
+import * as fs from 'fs'
+import * as os from 'os'
 import * as path from 'path'
 
 import * as io from '@actions/io'
@@ -83,6 +85,36 @@ describe("getProjectFilePath tests", () => {
     it("Ignores JULIA_PROJECT when argument is used", () => {
         process.env["JULIA_PROJECT"] = path.join(fixtureDir, "PkgB")
         expect(installer.getProjectFilePath(path.join(fixtureDir, "PkgA"))).toEqual(path.join(fixtureDir, "PkgA", "Project.toml"))
+    })
+
+    it("Resolves JULIA_PROJECT=@. in the current working directory", () => {
+        process.env["JULIA_PROJECT"] = "@."
+        process.chdir(path.join(fixtureDir, "PkgA"))
+        expect(installer.getProjectFilePath()).toEqual(path.join(fixtureDir, "PkgA", "Project.toml"))
+    })
+
+    it("Resolves JULIA_PROJECT=@. in a parent directory", () => {
+        const nestedDir = fs.mkdtempSync(path.join(fixtureDir, "PkgD", "nested-"))
+        try {
+            process.env["JULIA_PROJECT"] = "@."
+            process.chdir(nestedDir)
+            expect(installer.getProjectFilePath()).toEqual(path.join(fixtureDir, "PkgD", "Project.toml"))
+        } finally {
+            process.chdir(orgWorkingDir)
+            fs.rmSync(nestedDir, { recursive: true, force: true })
+        }
+    })
+
+    it("Throws when JULIA_PROJECT=@. finds no project file", () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-julia-"))
+        try {
+            process.env["JULIA_PROJECT"] = "@."
+            process.chdir(tmpDir)
+            expect(() => installer.getProjectFilePath()).toThrow("Unable to locate project file with project input: @.")
+        } finally {
+            process.chdir(orgWorkingDir)
+            fs.rmSync(tmpDir, { recursive: true, force: true })
+        }
     })
 })
 

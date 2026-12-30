@@ -134,6 +134,35 @@ function getJuliaVersions(versionInfo) {
     });
 }
 /**
+ * Resolve the `@.` project specifier the same way Julia does (see
+ * `Base.current_project`): look for a project file in `startDir` and its
+ * parents, stopping at the user's home directory or the filesystem root.
+ *
+ * @returns The directory containing the project file, or `null` if none was found
+ */
+function findCurrentProjectDir(startDir = process.cwd()) {
+    const home = os.homedir();
+    let dir = path.resolve(startDir);
+    while (true) {
+        for (let projectFilename of ["JuliaProject.toml", "Project.toml"]) {
+            let p = path.join(dir, projectFilename);
+            if (fs.existsSync(p) && fs.lstatSync(p).isFile()) {
+                return dir;
+            }
+        }
+        // Bail at the home directory or at the filesystem root
+        if (dir == home) {
+            break;
+        }
+        const parent = path.dirname(dir);
+        if (parent == dir) {
+            break;
+        }
+        dir = parent;
+    }
+    return null;
+}
+/**
  * @returns The path to the Julia project file
  */
 function getProjectFilePath(projectInput = "") {
@@ -141,6 +170,10 @@ function getProjectFilePath(projectInput = "") {
     // Default value for projectInput
     if (!projectInput) {
         projectInput = process.env.JULIA_PROJECT || ".";
+    }
+    // Julia interprets `@.` as the project of the current directory
+    if (projectInput == "@.") {
+        projectInput = findCurrentProjectDir() || projectInput;
     }
     if (fs.existsSync(projectInput) && fs.lstatSync(projectInput).isFile()) {
         projectFilePath = projectInput;
