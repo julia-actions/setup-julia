@@ -347,7 +347,7 @@ describe('installer tests', () => {
     })
 })
 
-describe("SETUP_JULIA_MIRROR tests", () => {
+describe("JULIA_RELEASE_MIRROR tests", () => {
     const official = 'https://julialang-s3.julialang.org'
     const mirror = 'https://mirror.example.com'
     const file = '/bin/linux/x64/1.12/julia-1.12.0-linux-x86_64.tar.gz'
@@ -366,11 +366,11 @@ describe("SETUP_JULIA_MIRROR tests", () => {
             extracted.push(fs.readFileSync(archive).toString())
             return 0
         })
-        process.env['SETUP_JULIA_MIRROR'] = mirror
+        process.env['JULIA_RELEASE_MIRROR'] = mirror
     })
 
     afterEach(() => {
-        delete process.env['SETUP_JULIA_MIRROR']
+        delete process.env['JULIA_RELEASE_MIRROR']
         jest.restoreAllMocks()
         const pending = nock.pendingMocks()
         nock.cleanAll()
@@ -387,7 +387,7 @@ describe("SETUP_JULIA_MIRROR tests", () => {
     })
 
     it("Supports a mirror below a path", async () => {
-        process.env['SETUP_JULIA_MIRROR'] = `${mirror}/julialang/`
+        process.env['JULIA_RELEASE_MIRROR'] = `${mirror}/julialang/`
         nock(mirror).get(`/julialang${file}`).reply(200, good)
         await install()
         expect(extracted).toEqual([good])
@@ -409,7 +409,7 @@ describe("SETUP_JULIA_MIRROR tests", () => {
 
     it("Uses the official server when it is not set or not a URL", async () => {
         for (const value of ['', 'mirror.example.com']) {
-            process.env['SETUP_JULIA_MIRROR'] = value
+            process.env['JULIA_RELEASE_MIRROR'] = value
             nock(official).get(file).reply(200, good)
             await install()
         }

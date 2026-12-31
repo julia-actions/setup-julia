@@ -373,16 +373,16 @@ export function getDownloadURL(fileInfo, version: string, arch: string): string 
 }
 
 /**
- * @returns The location of a release on the mirror in SETUP_JULIA_MIRROR, or null if there is no usable mirror.
+ * @returns The location of a release on the mirror in JULIA_RELEASE_MIRROR, or null if there is no usable mirror.
  */
 export function getMirrorURL(downloadURL: string, version: string): string | null {
-    const mirror = process.env.SETUP_JULIA_MIRROR
+    const mirror = process.env.JULIA_RELEASE_MIRROR
     // Nightlies have no checksum in versions.json, so a mirrored one could not be verified
     if (!mirror || version.endsWith('nightly')) {
         return null
     }
     if (!/^https?:\/\//.test(mirror)) {
-        core.warning(`[setup-julia] Ignoring SETUP_JULIA_MIRROR because it is not an http(s) URL: ${mirror}`)
+        core.warning(`[setup-julia] Ignoring JULIA_RELEASE_MIRROR because it is not an http(s) URL: ${mirror}`)
         return null
     }
     return `${mirror.replace(/\/+$/, '')}/${downloadURL.slice(OFFICIAL_SERVER.length)}`

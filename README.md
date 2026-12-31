@@ -273,9 +273,9 @@ You can override this behaviour by changing the input to `never` if you never wa
 
 ### Download mirror
 
-If you operate self-hosted runners, you can set the `SETUP_JULIA_MIRROR` environment variable on them to download Julia releases from a mirror or a caching proxy in your own network. Workflows do not need to change.
+If you operate self-hosted runners, you can set the `JULIA_RELEASE_MIRROR` environment variable on them to download Julia releases from a mirror or a caching proxy in your own network. Workflows do not need to change.
 
-The mirror needs the same paths as `https://julialang-s3.julialang.org`. For example, with `SETUP_JULIA_MIRROR=https://julia-mirror.example.com`, Julia 1.12.0 for 64-bit Linux is downloaded from `https://julia-mirror.example.com/bin/linux/x64/1.12/julia-1.12.0-linux-x86_64.tar.gz`.
+The mirror needs the same paths as `https://julialang-s3.julialang.org`. For example, with `JULIA_RELEASE_MIRROR=https://julia-mirror.example.com`, Julia 1.12.0 for 64-bit Linux is downloaded from `https://julia-mirror.example.com/bin/linux/x64/1.12/julia-1.12.0-linux-x86_64.tar.gz`.
 
 - The list of versions and their checksums always comes from the official server. A file from the mirror is only used if its checksum matches.
 - If the mirror does not have the file, cannot be reached or serves a different file, the official server is used.
