@@ -26,6 +26,8 @@ const archMap = {
     'aarch64': 'aarch64'
 }
 
+const OFFICIAL_SERVER = 'https://julialang-s3.julialang.org/'
+
 // Store information about the environment
 const osPlat = os.platform() // possible values: win32 (Windows), linux (Linux), darwin (macOS)
 core.debug(`platform: ${osPlat}`)
@@ -364,21 +366,59 @@ export function getDownloadURL(fileInfo, version: string, arch: string): string 
     }
 
     // Verify that fileInfo.url points at the official Julia download servers
-    if (!fileInfo.url.startsWith('https://julialang-s3.julialang.org/')) {
+    if (!fileInfo.url.startsWith(OFFICIAL_SERVER)) {
         throw new Error(`versions.json points at a download location outside of Julia's download server: ${fileInfo.url}. Aborting for security reasons.`)
     }
     return fileInfo.url
+}
+
+/**
+ * @returns The location of a release on the mirror in JULIA_RELEASE_MIRROR, or null if there is no usable mirror.
+ */
+export function getMirrorURL(downloadURL: string, version: string): string | null {
+    const mirror = process.env.JULIA_RELEASE_MIRROR
+    // Nightlies have no checksum in versions.json, so a mirrored one could not be verified
+    if (!mirror || version.endsWith('nightly')) {
+        return null
+    }
+    if (!/^https?:\/\//.test(mirror)) {
+        core.warning(`[setup-julia] Ignoring JULIA_RELEASE_MIRROR because it is not an http(s) URL: ${mirror}`)
+        return null
+    }
+    return `${mirror.replace(/\/+$/, '')}/${downloadURL.slice(OFFICIAL_SERVER.length)}`
+}
+
+/**
+ * @returns The path to the file downloaded from the mirror, or null if it could not be downloaded or is not the official file.
+ */
+async function downloadFromMirror(mirrorURL: string, sha256: string): Promise<string | null> {
+    try {
+        core.debug(`downloading Julia from ${mirrorURL}`)
+        const file = await tc.downloadTool(mirrorURL)
+        const checkSum = await calculateChecksum(file)
+        if (checkSum == sha256) {
+            return file
+        }
+        core.warning(`[setup-julia] ${mirrorURL} does not match the checksum from versions.json, using the official server instead. Expected: ${sha256} Got: ${checkSum}`)
+    } catch (err) {
+        core.warning(`[setup-julia] Download of ${mirrorURL} failed, using the official server instead. ${err}`)
+    }
+    return null
 }
 
 export async function installJulia(dest: string, versionInfo, version: string, arch: string): Promise<string> {
     // Download Julia
     const fileInfo = getFileInfo(versionInfo, version, arch)
     const downloadURL = getDownloadURL(fileInfo, version, arch)
-    core.debug(`downloading Julia from ${downloadURL}`)
+    const mirrorURL = getMirrorURL(downloadURL, version)
+    const mirroredPath = mirrorURL && await downloadFromMirror(mirrorURL, fileInfo.sha256)
+    if (!mirroredPath) {
+        core.debug(`downloading Julia from ${downloadURL}`)
+    }
 
     // Occasionally the connection is reset for unknown reasons
     // In those cases, retry the download
-    const juliaDownloadPath = await retry(async (bail: Function) => {
+    const juliaDownloadPath = mirroredPath || await retry(async (bail: Function) => {
         return await tc.downloadTool(downloadURL)
     }, {
         retries: 5,

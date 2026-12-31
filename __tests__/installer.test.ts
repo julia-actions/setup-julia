@@ -1,8 +1,11 @@
 // The testing setup has been derived from the actions/setup-go@bc6edb5 action.
 // Check README.md for licence information.
 
+import * as crypto from 'crypto'
+import * as fs from 'fs'
 import * as path from 'path'
 
+import * as exec from '@actions/exec'
 import * as io from '@actions/io'
 import * as semver from 'semver'
 
@@ -341,5 +344,82 @@ describe('installer tests', () => {
         it('Extracts the list of available versions', async () => {
             expect(await (await installer.getJuliaVersions(await installer.getJuliaVersionInfo())).sort()).toEqual(testVersions.sort())
         })
+    })
+})
+
+describe("JULIA_RELEASE_MIRROR tests", () => {
+    const official = 'https://julialang-s3.julialang.org'
+    const mirror = 'https://mirror.example.com'
+    const file = '/bin/linux/x64/1.12/julia-1.12.0-linux-x86_64.tar.gz'
+    const good = 'the official file'
+    const sha256 = crypto.createHash('sha256').update(good).digest('hex')
+    const files = ['linux', 'mac', 'winnt'].flatMap(os => ['x86_64', 'aarch64'].map(arch => ({ os, arch, extension: 'tar.gz', sha256, url: official + file })))
+    const versionInfo = { '1.12.0': { files } }
+    let extracted: string[]
+
+    beforeEach(() => {
+        nock.disableNetConnect()
+        extracted = []
+        // Record what would be extracted instead of extracting it
+        jest.spyOn(exec, 'exec').mockImplementation(async (_cmd, args) => {
+            const archive = args!.join(' ').match(/xf (\S+)/)![1]
+            extracted.push(fs.readFileSync(archive).toString())
+            return 0
+        })
+        process.env['JULIA_RELEASE_MIRROR'] = mirror
+    })
+
+    afterEach(() => {
+        delete process.env['JULIA_RELEASE_MIRROR']
+        jest.restoreAllMocks()
+        const pending = nock.pendingMocks()
+        nock.cleanAll()
+        nock.enableNetConnect()
+        expect(pending).toEqual([])
+    })
+
+    const install = () => installer.installJulia(tempDir, versionInfo, '1.12.0', 'x64')
+
+    it("Uses the mirror and not the official server", async () => {
+        nock(mirror).get(file).reply(200, good)
+        await install()
+        expect(extracted).toEqual([good])
+    })
+
+    it("Supports a mirror below a path", async () => {
+        process.env['JULIA_RELEASE_MIRROR'] = `${mirror}/julialang/`
+        nock(mirror).get(`/julialang${file}`).reply(200, good)
+        await install()
+        expect(extracted).toEqual([good])
+    })
+
+    it("Falls back when the mirror does not have the file", async () => {
+        nock(mirror).get(file).reply(404)
+        nock(official).get(file).reply(200, good)
+        await install()
+        expect(extracted).toEqual([good])
+    })
+
+    it("Never installs a file from the mirror that does not match the checksum", async () => {
+        nock(mirror).get(file).reply(200, 'something else')
+        nock(official).get(file).reply(200, good)
+        await install()
+        expect(extracted).toEqual([good])
+    })
+
+    it("Uses the official server when it is not set or not a URL", async () => {
+        for (const value of ['', 'mirror.example.com']) {
+            process.env['JULIA_RELEASE_MIRROR'] = value
+            nock(official).get(file).reply(200, good)
+            await install()
+        }
+        expect(extracted).toEqual([good, good])
+    })
+
+    it("Does not apply to nightlies", () => {
+        const nightly = installer.getDownloadURL(null, 'nightly', 'x64')
+        expect(installer.getMirrorURL(nightly, 'nightly')).toBeNull()
+        expect(installer.getMirrorURL(nightly, '1.12-nightly')).toBeNull()
+        expect(installer.getMirrorURL(official + file, '1.12.0')).toEqual(mirror + file)
     })
 })
